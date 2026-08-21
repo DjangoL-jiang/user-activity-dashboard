@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>用户活跃度风险看板</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+    background: #f5f7fa;
+    color: #333;
+  }
+  .page-wrapper {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 40px 32px;
+  }
+  .card {
+    background: #fff;
+    border-radius: 12px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+    padding: 24px;
+    margin-bottom: 24px;
+  }
+  .chart-row {
+    display: flex;
+    gap: 24px;
+    flex-wrap: wrap;
+  }
+  .chart-row > .card {
+    flex: 1;
+    min-width: 340px;
+  }
+  .chart-container {
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    min-height: 300px;
+  }
+  .chart-container svg,
+  .chart-container canvas {
+    max-width: 100%;
+    height: auto;
+  }
+  .table-responsive {
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .table-responsive table {
+    min-width: 480px;
+  }
+  .page-header {
+    text-align: center;
+    margin-bottom: 32px;
+  }
+  .page-header h1 {
+    font-size: 24px;
+    font-weight: 700;
+    color: #1a1a2e;
+    margin-bottom: 8px;
+  }
+  .page-header p {
+    font-size: 14px;
+    color: #666;
+  }
+  .card-title {
+    font-size: 16px;
+    font-weight: 600;
+    color: #333;
+    margin-bottom: 16px;
+  }
+  .table-responsive table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+  .table-responsive th {
+    background: #f8f9fa;
+    font-weight: 600;
+    text-align: left;
+    padding: 10px 8px;
+    border-bottom: 2px solid #e8e8e8;
+    white-space: nowrap;
+  }
+  .table-responsive td {
+    padding: 9px 8px;
+    border-bottom: 1px solid #f0f0f0;
+    vertical-align: top;
+  }
+  .table-responsive tr:hover td {
+    background: #fafbfc;
+  }
+  .badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 600;
+    color: #fff;
+    white-space: nowrap;
+  }
+
+  @media (max-width: 768px) {
+    .page-wrapper { padding: 20px 16px; }
+    .card { padding: 16px; margin-bottom: 16px; border-radius: 8px; }
+    .chart-row { gap: 16px; }
+    .chart-row > .card { min-width: 100%; }
+    .chart-container { min-height: 240px; }
+    .table-responsive table { font-size: 12px; }
+    .table-responsive th,
+    .table-responsive td { padding: 8px 6px; }
+    .page-header h1 { font-size: 18px; }
+    .page-header p { font-size: 12px; }
+  }
+</style>
+</head>
+<body>
+<div class="page-wrapper">
+  <div class="page-header">
+    <h1>直播平台核心用户活跃度风险看板</h1>
+    <p>数据周期：2026.6.29 - 8.21 | 分析日期：2026.8.21</p>
+  </div>
+
+  <div class="chart-row">
+    <div class="card">
+      <div class="card-title">风险分级分布</div>
+      <div class="chart-container" id="c_pie" data-chart="true"></div>
+    </div>
+    <div class="card">
+      <div class="card-title">价值层×风险等级分布</div>
+      <div class="chart-container" id="c_bar" data-chart="true"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">P0/P1重点用户周充值趋势</div>
+    <div class="chart-container" id="c_line" data-chart="true" style="aspect-ratio:16/9;min-height:340px;"></div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">运营处理优先级清单（Top20）</div>
+    <div class="table-responsive">
+      <table id="c_table" data-chart="true">
+        <thead>
+          <tr>
+            <th>等级</th>
+            <th>价值层</th>
+            <th>用户名</th>
+            <th>评分</th>
+            <th>合计充值</th>
+            <th>充值降幅</th>
+            <th>关键信号</th>
+            <th>建议动作</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script src="https://image.uc.cn/s/uae/g/3n/mos-production/0915/echarts.min.js"></script>
+<script>
+(function() {
+  var isMobile = window.innerWidth <= 768;
+
+  var colorMap = {
+    'P0 高危': '#ea4335',
+    'P1 高风险': '#ff6d00',
+    'P2 中风险': '#fbbc04',
+    'P3 关注': '#34a853',
+    '本周新获取': '#4285f4',
+    'P4 稳定': '#9aa0a6'
+  };
+
+  // === c_pie: 环形图 ===
+  var pieData = [
+    { value: 6, name: 'P0 高危' },
+    { value: 4, name: 'P1 高风险' },
+    { value: 4, name: 'P2 中风险' },
+    { value: 3, name: 'P3 关注' },
+    { value: 4, name: '本周新获取' },
+    { value: 42, name: 'P4 稳定' }
+  ];
+  var pieTotal = 63;
+
+  var pieChart = echarts.init(document.getElementById('c_pie'));
+  function getPieOption() {
+    var mob = window.innerWidth <= 768;
+    return {
+      legend: mob
+        ? { orient: 'horizontal', bottom: 0, left: 'center', textStyle: { fontSize: 11 } }
+        : { orient: 'vertical', right: '5%', top: 'center', textStyle: { fontSize: 13 } },
+      graphic: [{
+        type: 'text',
+        left: mob ? '50%' : '40%',
+        top: mob ? '42%' : '50%',
+        style: {
+          text: '总人数\n' + pieTotal,
+          textAlign: 'center',
+          fill: '#333',
+          fontSize: mob ? 13 : 16,
+          fontWeight: 'bold'
+        }
+      }],
+      series: [{
+        type: 'pie',
+        center: mob ? ['50%', '42%'] : ['40%', '50%'],
+        radius: mob ? ['28%', '52%'] : ['38%', '70%'],
+        avoidLabelOverlap: true,
+        label: { position: 'inside', formatter: '{d}%', color: '#fff', fontSize: mob ? 11 : 13 },
+        labelLine: { show: false },
+        data: pieData.map(function(d) {
+          return { value: d.value, name: d.name, itemStyle: { color: colorMap[d.name] } };
+        })
+      }],
+      tooltip: {
+        trigger: 'item',
+        formatter: function(params) {
+          if (!params || params.value == null) return '—';
+          return params.name + '<br/>人数: ' + params.value + ' (' + params.percent + '%)';
+        }
+      }
+    };
+  }
+  pieChart.setOption(getPieOption());
+
+  // === c_line: 折线图 ===
+  var lineXAxis = ["6.29-7.5", "7.6-7.12", "7.13-7.19", "7.20-7.26", "7.27-8.2", "8.3-8.9", "8.10-8.16"];
+  var lineSeries = [
+    { name: '迷迷糊糊', data: [60072.0, 67346.0, 30193.0, 40443.0, 22177.0, 6605.0, 4872.0] },
+    { name: '三哥', data: [49200.0, 33200.0, 0, 0, 0, 0, 4000.0] },
+    { name: '混总', data: [35794.0, 71988.0, 132819.0, 11115.0, 18437.0, 2060.0, 24926.0] },
+    { name: '桀绊', data: [11998.0, 24048.0, 32795.0, 59557.0, 29587.0, 7333.0, 8331.0] },
+    { name: '杀杀', data: [12363.0, 9620.0, 13611.0, 4317.0, 2370.0, 4439.0, 3269.0] },
+    { name: '冬', data: [396480.0, 224420.0, 168220.0, 79300.0, 14950.0, 410.0, 52121.0] },
+    { name: '格子控', data: [26500.0, 45234.0, 27200.0, 2700.0, 0, 0, 384.0] },
+    { name: '奥德彪', data: [0, 18200.0, 58120.0, 38700.0, 21100.0, 1000.0, 4000.0] },
+    { name: '撩心', data: [44730.0, 31445.0, 36660.0, 8092.0, 20240.0, 11250.0, 16524.0] },
+    { name: '大猫', data: [208.0, 41420.0, 81800.0, 44076.0, 7120.0, 12200.0, 7253.0] }
+  ];
+  var lineColors = ['#ea4335','#ff6d00','#fbbc04','#34a853','#4285f4','#9aa0a6','#e91e63','#00bcd4','#8bc34a','#ff9800'];
+
+  var lineChart = echarts.init(document.getElementById('c_line'));
+  function getLineOption() {
+    var mob = window.innerWidth <= 768;
+    return {
+      title: {
+        text: 'P0/P1重点用户周充值趋势',
+        left: 'center',
+        top: mob ? 4 : 8,
+        textStyle: { fontSize: mob ? 13 : 14 }
+      },
+      legend: {
+        bottom: 0,
+        left: 'center',
+        textStyle: { fontSize: mob ? 10 : 12 },
+        width: '90%'
+      },
+      grid: {
+        top: mob ? '14%' : '12%',
+        bottom: mob ? '22%' : '18%',
+        left: '8%',
+        right: '5%',
+        containLabel: true
+      },
+      xAxis: {
+        type: 'category',
+        data: lineXAxis,
+        axisLabel: { fontSize: mob ? 10 : 12 }
+      },
+      yAxis: {
+        type: 'value',
+        axisLabel: {
+          fontSize: mob ? 10 : 12,
+          formatter: function(v) {
+            if (v >= 10000) return (v / 10000).toFixed(0) + '万';
+            return v;
+          }
+        }
+      },
+      tooltip: {
+        trigger: 'axis',
+        formatter: function(params) {
+          if (!params || !params.length) return '—';
+          var html = params[0].axisValue + '<br/>';
+          params.forEach(function(p) {
+            var val = (p.value != null) ? p.value.toLocaleString() : '—';
+            html += p.marker + ' ' + p.seriesName + ': ' + val + '<br/>';
+          });
+          return html;
+        }
+      },
+      series: lineSeries.map(function(s, i) {
+        return {
+          name: s.name,
+          type: 'line',
+          data: s.data,
+          smooth: false,
+          symbol: 'circle',
+          symbolSize: mob ? 4 : 6,
+          lineStyle: { width: 2 },
+          itemStyle: { color: lineColors[i] }
+        };
+      })
+    };
+  }
+  lineChart.setOption(getLineOption());
+
+  // === c_bar: 堆叠柱状图 ===
+  var barCategories = ['钻石', '铂金', '黄金', '白银'];
+  var barSeries = [
+    { name: 'P0 高危', data: [1, 2, 2, 1] },
+    { name: 'P1 高风险', data: [0, 0, 4, 0] },
+    { name: 'P2 中风险', data: [1, 0, 2, 1] },
+    { name: 'P3 关注', data: [1, 1, 1, 0] },
+    { name: 'P4 稳定', data: [4, 10, 19, 9] }
+  ];
+
+  var barChart = echarts.init(document.getElementById('c_bar'));
+  function getBarOption() {
+    var mob = window.innerWidth <= 768;
+    return {
+      legend: {
+        bottom: 0,
+        left: 'center',
+        textStyle: { fontSize: mob ? 10 : 12 }
+      },
+      grid: {
+        top: mob ? '13%' : '10%',
+        bottom: '20%',
+        left: '8%',
+        right: '8%',
+        containLabel: true
+      },
+      xAxis: {
+        type: 'category',
+        data: barCategories,
+        axisLabel: { fontSize: mob ? 11 : 12 }
+      },
+      yAxis: {
+        type: 'value',
+        axisLabel: { fontSize: mob ? 10 : 12 }
+      },
+      tooltip: {
+        trigger: 'axis',
+        axisPointer: { type: 'shadow' },
+        formatter: function(params) {
+          if (!params || !params.length) return '—';
+          var html = params[0].axisValue + '<br/>';
+          params.forEach(function(p) {
+            var val = (p.value != null) ? p.value : '—';
+            html += p.marker + ' ' + p.seriesName + ': ' + val + '<br/>';
+          });
+          return html;
+        }
+      },
+      series: barSeries.map(function(s) {
+        return {
+          name: s.name,
+          type: 'bar',
+          stack: 'total',
+          data: s.data,
+          itemStyle: { color: colorMap[s.name] },
+          label: { show: false }
+        };
+      })
+    };
+  }
+  barChart.setOption(getBarOption());
+
+  // === c_table: 表格 ===
+  var tableData = [
+    { lvl: 'P0 高危', tier: '铂金', name: '迷迷糊糊', score: 90, tot_r: 239805.0, dec_r: '89%', signals: '充值大幅下滑89%；在线下滑87%；社交下滑87%；烧库存+行为降温', actions: '疑似流失前兆：优先1v1回访挽回' },
+    { lvl: 'P0 高危', tier: '黄金', name: '三哥', score: 86, tot_r: 140252.0, dec_r: '88%', signals: '充值大幅下滑88%；在线下滑53%；近3周2周零充值；烧库存+行为降温', actions: '疑似流失前兆：优先1v1回访挽回' },
+    { lvl: 'P0 高危', tier: '铂金', name: '混总', score: 73, tot_r: 299199.0, dec_r: '75%', signals: '充值大幅下滑75%；社交下滑65%；烧库存+行为降温', actions: '疑似流失前兆：优先1v1回访挽回' },
+    { lvl: 'P0 高危', tier: '黄金', name: '桀绊', score: 73, tot_r: 174165.0, dec_r: '72%', signals: '充值大幅下滑72%；在线下滑59%；社交下滑59%；烧库存+行为降温', actions: '疑似流失前兆：优先1v1回访挽回' },
+    { lvl: 'P0 高危', tier: '白银', name: '杀杀', score: 73, tot_r: 62389.0, dec_r: '65%', signals: '充值大幅下滑65%；在线下滑55%；社交下滑64%；烧库存+行为降温', actions: '疑似流失前兆：优先1v1回访挽回' },
+    { lvl: 'P0 高危', tier: '钻石', name: '冬', score: 70, tot_r: 950404.0, dec_r: '87%', signals: '充值大幅下滑87%；在线下滑36%；烧余额但仍活跃', actions: '充值窗口期：投放礼物增益/活动触达，承接充值动作' },
+    { lvl: 'P1 高风险', tier: '黄金', name: '格子控', score: 66, tot_r: 102118.0, dec_r: '99%', signals: '充值大幅下滑99%；社交下滑94%；近3周2周零充值；烧余额但仍活跃', actions: '充值窗口期：投放礼物增益/活动触达，承接充值动作' },
+    { lvl: 'P1 高风险', tier: '黄金', name: '奥德彪', score: 65, tot_r: 144120.0, dec_r: '91%', signals: '充值大幅下滑91%；烧余额但仍活跃', actions: '充值窗口期：投放礼物增益/活动触达，承接充值动作' },
+    { lvl: 'P1 高风险', tier: '黄金', name: '撩心', score: 63, tot_r: 174866.0, dec_r: '59%', signals: '充值大幅下滑59%；在线下滑61%；社交下滑79%', actions: '-' },
+    { lvl: 'P1 高风险', tier: '黄金', name: '大猫', score: 60, tot_r: 194180.0, dec_r: '77%', signals: '充值大幅下滑77%', actions: '-' },
+    { lvl: 'P2 中风险', tier: '黄金', name: '蜿蜒群群', score: 47, tot_r: 131530.0, dec_r: '54%', signals: '充值大幅下滑54%；烧余额但仍活跃', actions: '充值窗口期：投放礼物增益/活动触达，承接充值动作' },
+    { lvl: 'P2 中风险', tier: '黄金', name: 'Melony', score: 43, tot_r: 197134.0, dec_r: '49%', signals: '充值下滑49%', actions: '-' },
+    { lvl: 'P2 中风险', tier: '钻石', name: '怀叔健身教练', score: 41, tot_r: 3123781.0, dec_r: '25%', signals: '在线下滑61%；蓄水等活动（充值远超消费）', actions: '确认活动排期，活动上线时定向触达' },
+    { lvl: 'P2 中风险', tier: '白银', name: '22222', score: 36, tot_r: 67900.0, dec_r: '63%', signals: '充值大幅下滑63%；新贵冲高回落', actions: '观察1周再定性，勿过早判定流失' },
+    { lvl: 'P3 关注', tier: '铂金', name: '蒙面大侠缺俩牙', score: 34, tot_r: 268227.0, dec_r: '45%', signals: '充值下滑45%；社交下滑62%；烧余额但仍活跃', actions: '充值窗口期：投放礼物增益/活动触达，承接充值动作' },
+    { lvl: 'P3 关注', tier: '黄金', name: '.....', score: 32, tot_r: 120145.0, dec_r: '79%', signals: '充值大幅下滑79%；烧余额但仍活跃', actions: '充值窗口期：投放礼物增益/活动触达，承接充值动作' },
+    { lvl: 'P3 关注', tier: '钻石', name: '傲风', score: 26, tot_r: 1176469.0, dec_r: '26%', signals: '蓄水等活动（充值远超消费）', actions: '确认活动排期，活动上线时定向触达' },
+    { lvl: '本周新获取', tier: '白银', name: '钱多多', score: 0, tot_r: 31120.0, dec_r: 'NA', signals: '本周首次充值', actions: '首周承接：欢迎触达+轻礼建立充值习惯，跟踪下周留存' },
+    { lvl: '本周新获取', tier: '白银', name: '林公子', score: 0, tot_r: 27050.0, dec_r: 'NA', signals: '本周首次充值', actions: '首周承接：欢迎触达+轻礼建立充值习惯，跟踪下周留存' },
+    { lvl: '本周新获取', tier: '白银', name: '乐哥', score: 0, tot_r: 25150.0, dec_r: 'NA', signals: '本周首次充值', actions: '首周承接：欢迎触达+轻礼建立充值习惯，跟踪下周留存' }
+  ];
+
+  var tbody = document.querySelector('#c_table tbody');
+  tableData.forEach(function(row) {
+    var tr = document.createElement('tr');
+    var badgeColor = colorMap[row.lvl] || '#9aa0a6';
+    tr.innerHTML = '<td><span class="badge" style="background:' + badgeColor + '">' + row.lvl + '</span></td>' +
+      '<td>' + row.tier + '</td>' +
+      '<td>' + row.name + '</td>' +
+      '<td>' + row.score + '</td>' +
+      '<td>' + row.tot_r.toLocaleString() + '</td>' +
+      '<td>' + row.dec_r + '</td>' +
+      '<td style="max-width:220px;">' + row.signals + '</td>' +
+      '<td style="max-width:200px;">' + row.actions + '</td>';
+    tbody.appendChild(tr);
+  });
+
+  // Resize handler
+  window.addEventListener('resize', function() {
+    pieChart.setOption(getPieOption(), true);
+    lineChart.setOption(getLineOption(), true);
+    barChart.setOption(getBarOption(), true);
+  });
+})();
+</script>
+</body>
+</html>
